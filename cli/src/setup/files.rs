@@ -887,14 +887,20 @@ mod tests {
                 }
             })
         };
+        let mut errors = Vec::new();
         while !writer.is_finished() {
             // It may give up, but not lose anything.
-            let _ = update(&file, append);
+            errors.extend(update(&file, append).err());
         }
         writer.join().unwrap();
         let content = fs::read_to_string(&file).unwrap();
         assert_eq!(content.trim_end_matches('x'), LAST.to_string());
-        assert!(names(dir.path()).iter().all(|name| !name.contains("-tmp-")));
+        // After too many attempts, a version of the other program can stay in a temporary file. Then
+        // the user is told where it is.
+        for name in names(dir.path()) {
+            let told = errors.iter().any(|error| error.contains(&name));
+            assert!(!name.contains("-tmp-") || told, "{name}: {errors:?}");
+        }
     }
 
     #[test]
@@ -978,16 +984,17 @@ mod tests {
         run("attrib", &["+h"]);
 
         let before = run("icacls", &[]);
+        let exact = access(&file);
         let backup = update(&file, append).unwrap().unwrap().backup.unwrap();
         assert_eq!(run("icacls", &[]), before);
         assert_ne!(
             file.metadata().unwrap().file_attributes() & FILE_ATTRIBUTE_HIDDEN,
             0
         );
-        let of_backup = Command::new("icacls").arg(&backup).output().unwrap().stdout;
-        let rights = |out: &[u8]| String::from_utf8_lossy(out).matches(":(F)").count();
-        assert_eq!(rights(&of_backup), 1);
-        assert!(!String::from_utf8_lossy(&of_backup).contains("(I)"));
+        // The number of rights depends on the directory: `icacls` keeps those without the mark for
+        // inherited rights.
+        assert_eq!(access(&backup), exact);
+        assert!(!exact.contains(";ID;"), "{exact}");
     }
 
     /// The access list of `path` as text, with the flags that say what is inherited.

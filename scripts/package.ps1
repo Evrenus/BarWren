@@ -7,7 +7,7 @@ Builds the installer, the portable ZIP and the checksums into dist/.
 Runs in Windows PowerShell 5.1 and in PowerShell 7. Needs Node.js, rustup and the MSVC build tools.
 
 .PARAMETER SkipTests
-Leaves out the tests of the UI and of the Rust workspace.
+Leaves out the tests.
 #>
 [CmdletBinding()]
 param([switch]$SkipTests)
@@ -17,10 +17,11 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 
+# The app does not use Tauri, only its bundler, which wraps a program into an NSIS installer.
 # The Tauri CLI comes from npm, because its package holds a ready program, and package-lock.json
 # fixes its hash. Its version also fixes the NSIS template that app/installer/hooks.nsh works with,
 # so read the changes of that template before an update.
-$tauriCli = Join-Path $root 'app\ui\node_modules\.bin\tauri.cmd'
+$tauriCli = Join-Path $root 'tools\node_modules\.bin\tauri.cmd'
 $dist = Join-Path $root 'dist'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
@@ -85,12 +86,14 @@ $metadata = Get-CargoMetadata
 $version = @($metadata.packages | Where-Object { $_.name -eq 'barwren-app' })[0].version
 $target = [System.IO.Path]::GetFullPath($metadata.target_directory)
 $release = Join-Path $target 'release'
+$app = Join-Path $release 'barwren-app.exe'
+$cli = Join-Path $root 'app\staging\barwren.exe'
 
-& (Join-Path $PSScriptRoot 'build-ui.ps1')
+# npm.cmd and not npm: the npm.ps1 wrapper needs a looser execution policy.
+# No package here needs its install script, and such a script could run anything.
+Invoke-Program 'npm.cmd' @('ci', '--ignore-scripts', '--no-audit', '--no-fund') (Join-Path $root 'tools')
 
 if (-not $SkipTests) {
-    & (Join-Path $PSScriptRoot 'stage.ps1') -Placeholder
-    Invoke-Program 'npm.cmd' @('test') (Join-Path $root 'app\ui')
     Invoke-Program 'cargo' @('test', '--workspace', '--locked')
 }
 
@@ -107,20 +110,18 @@ $rustFlags = @(
 $oldFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $env:CARGO_ENCODED_RUSTFLAGS = $rustFlags -join [string][char]0x1f
 try {
-    Invoke-Program 'cargo' @('build', '--release', '--locked', '-p', 'barwren-cli')
-    & (Join-Path $PSScriptRoot 'stage.ps1')
+    Invoke-Program 'cargo' @('build', '--release', '--locked', '-p', 'barwren-cli', '-p', 'barwren-app')
+    # tauri.conf.json expects the command here.
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $cli) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $release 'barwren.exe') -Destination $cli -Force
     $bundles = Join-Path $release 'bundle\nsis'
     if (Test-Path -LiteralPath $bundles) { Remove-Item -LiteralPath $bundles -Recurse -Force }
-    Invoke-Program $tauriCli @(
-        'build', '--ci', '--no-sign', '--bundles', 'nsis', '--', '--locked'
-    ) (Join-Path $root 'app')
+    Invoke-Program $tauriCli @('bundle', '--ci', '--no-sign', '--bundles', 'nsis') (Join-Path $root 'app')
 }
 finally {
     $env:CARGO_ENCODED_RUSTFLAGS = $oldFlags
 }
 
-$app = Join-Path $release 'barwren-app.exe'
-$cli = Join-Path $root 'app\staging\barwren.exe'
 Assert-CleanProgram $app
 Assert-CleanProgram $cli
 
@@ -140,7 +141,6 @@ BarWren $version, portable
 To use the command "barwren" everywhere, run: .\bin\barwren.exe setup path
 Before you delete the folder, undo that: .\bin\barwren.exe setup path --remove
 
-The app needs the Microsoft Edge WebView2 Runtime, which is part of Windows 11.
 Documentation: https://github.com/Evrenus/BarWren
 "@ -replace "`r?`n", "`r`n"
 

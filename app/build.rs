@@ -1,13 +1,16 @@
-use tauri_build::{AppManifest, Attributes, WindowsAttributes};
-
 fn main() {
     println!("cargo:rerun-if-changed=windows-app-manifest.xml");
-    let commands =
-        AppManifest::new().commands(&["subscribe", "hide_card", "set_panel_height", "start_drag"]);
-    let windows = WindowsAttributes::new_without_app_manifest()
-        .app_manifest(include_str!("windows-app-manifest.xml"));
-    let attributes = Attributes::new()
-        .app_manifest(commands)
-        .windows_attributes(windows);
-    tauri_build::try_build(attributes).expect("the Tauri build step failed");
+    println!("cargo:rerun-if-changed=icons/icon.ico");
+    let mut resource = winresource::WindowsResource::new();
+    resource
+        .set_icon("icons/icon.ico")
+        .set_manifest_file("windows-app-manifest.xml")
+        .set("ProductName", "BarWren")
+        // The Task Manager and the notification settings show this name.
+        .set("FileDescription", "BarWren")
+        .set("CompanyName", "BarWren contributors")
+        .set("LegalCopyright", "Copyright (c) 2026 BarWren contributors");
+    resource
+        .compile()
+        .expect("the icon and the manifest could not be built");
 }

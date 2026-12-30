@@ -1,9 +1,9 @@
-// Regenerates app/icons from the SVG sources in app/icons/src. Run: npm run icons
+// Regenerates app/icons from the SVG sources in app/icons/src. Run in this folder: npm run icons
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
-const icons = new URL("../../icons/", import.meta.url);
+const icons = new URL("../app/icons/", import.meta.url);
 
 /** Small sizes have their own drawing, all other sizes use the full one. */
 const ownDrawing = new Set([16, 20, 24]);

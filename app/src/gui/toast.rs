@@ -2,23 +2,23 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use barwren_app::clock;
 use barwren_app::rate::SlidingWindow;
 use barwren_app::store::Failure;
-use tauri::{AppHandle, Manager};
 use windows::Foundation::{DateTime, IReference, PropertyValue, TypedEventHandler};
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager, ToastTemplateType};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
-use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, SetCurrentProcessExplicitAppUserModelID};
 use windows::core::{HSTRING, Interface, Result};
 
-use super::{registry, show_panel};
+use super::{App, folder, registry, show_panel};
 
 /// The same as the identifier in `tauri.conf.json`, which the installer puts on the shortcut.
-const APP_ID: &str = "io.github.evrenus.barwren";
+pub const APP_ID: &str = "io.github.evrenus.barwren";
 const APP_ID_KEY: &str = r"Software\Classes\AppUserModelId\io.github.evrenus.barwren";
 
 const MAX_TOASTS: usize = 5;
@@ -33,14 +33,14 @@ pub struct Toaster {
 }
 
 impl Toaster {
-    pub fn new(app: AppHandle) -> Self {
+    pub fn new(app: Arc<App>) -> Self {
         let (failures, received) = channel();
         let _ = std::thread::Builder::new()
             .name("notifications".into())
             .spawn(move || {
                 // SAFETY: called once at the start of this thread.
                 let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
-                register(&app);
+                register();
                 clear();
                 show_failures(&app, &received);
             });
@@ -53,12 +53,12 @@ impl Toaster {
 }
 
 /// Lets notifications work without an installer, so without a shortcut in the start menu.
-fn register(app: &AppHandle) {
+fn register() {
     // SAFETY: the string lives during the call.
     let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(APP_ID)) };
     let _ = registry::write_string(APP_ID_KEY, "DisplayName", "BarWren");
     let _ = registry::write_number(APP_ID_KEY, "ShowInSettings", 1);
-    if let Ok(folder) = app.path().app_local_data_dir()
+    if let Ok(folder) = folder(&FOLDERID_LocalAppData)
         && let Some(icon) = save_icon(&folder)
     {
         let _ = registry::write_string(APP_ID_KEY, "IconUri", &icon);
@@ -76,7 +76,7 @@ fn save_icon(folder: &Path) -> Option<String> {
 }
 
 /// The first few failures get their own notification. The rest of a burst is one number.
-fn show_failures(app: &AppHandle, failures: &Receiver<Failure>) {
+fn show_failures(app: &Arc<App>, failures: &Receiver<Failure>) {
     let mut limit = SlidingWindow::new(MAX_TOASTS, TOAST_WINDOW);
     // A notification reacts to a click only while its object lives.
     let mut shown: VecDeque<ToastNotification> = VecDeque::new();
@@ -138,7 +138,7 @@ fn printable(text: &str) -> HSTRING {
     HSTRING::from(clean)
 }
 
-fn show(app: Option<&AppHandle>, title: &str, message: &str) -> Result<ToastNotification> {
+fn show(app: Option<&Arc<App>>, title: &str, message: &str) -> Result<ToastNotification> {
     let two_lines = !message.is_empty();
     let template = if two_lines {
         ToastTemplateType::ToastText02

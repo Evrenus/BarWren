@@ -29,7 +29,7 @@ Any normal program of the same user can connect and create cards. Windows does n
 - Control characters and characters that hide or reorder text are removed. Text is always shown as text, never as markup.
 - A card from `barwren run` or from the MCP server can be changed only through the connection that created it. A card from `barwren start` can be changed by every normal program of the user.
 
-The window that shows the cards loads only the built-in page and can call four functions of the app: subscribe to the cards, hide a card, set its height, and start dragging.
+The app draws the cards itself. There is no web view and no script engine in it, so a text cannot become code.
 
 **Out of scope**
 

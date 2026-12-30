@@ -128,16 +128,24 @@ pub fn anchor(saved: Option<Corner>, monitors: &[Monitor]) -> Anchor {
     }
 }
 
+/// The screen on which [`place`] puts the panel.
+pub fn monitor(saved: Option<Corner>, monitors: &[Monitor]) -> Option<&Monitor> {
+    match on_screen(saved, monitors) {
+        Some((_, monitor)) => Some(monitor),
+        None => monitors
+            .iter()
+            .find(|m| m.primary)
+            .or_else(|| monitors.first()),
+    }
+}
+
 /// The rectangle of the panel: at the saved corner if that is on a screen, else at the bottom
 /// right of the primary screen. `None` when there is no screen.
 pub fn place(saved: Option<Corner>, size: Size, monitors: &[Monitor]) -> Option<Rect> {
     let (corner, monitor) = match on_screen(saved, monitors) {
         Some(found) => found,
         None => {
-            let primary = monitors
-                .iter()
-                .find(|m| m.primary)
-                .or_else(|| monitors.first())?;
+            let primary = self::monitor(None, monitors)?;
             let margin = primary.pixels(MARGIN);
             let corner = Corner {
                 x: primary.work.right - margin,

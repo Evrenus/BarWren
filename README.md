@@ -13,8 +13,6 @@ BarWren is a small Windows 11 app that shows a card on your desktop for each lon
 
 The installer puts the app in `%LOCALAPPDATA%\BarWren` and adds the subfolder `bin`, which holds only the command `barwren`, to your user PATH. Terminals that are already open do not see the new PATH, so open a new one.
 
-BarWren needs the Microsoft Edge WebView2 Runtime. It is part of Windows 11. If it is missing, the installer downloads it from Microsoft.
-
 ### The Windows warning
 
 BarWren is not code-signed. When you start the installer, Windows can show a blue window with the text "Windows protected your PC". It means that Windows does not know the publisher and has not seen this file often enough to trust it. It does not mean that Windows found malware, and it does not mean that the file is safe.
@@ -142,12 +140,12 @@ barwren done $id
 
 ## Privacy
 
-- BarWren has no telemetry, no account and no update check. The app and the command do not use the network and open no HTTP port. The app also blocks network access for the WebView2 window that draws the cards.
+- BarWren has no telemetry, no account and no update check. The app and the command do not use the network and open no HTTP port.
 - The command talks to the app through a Windows named pipe that belongs to your user.
 - `barwren run` sends the app only the title, the source, the name of the project folder, the progress numbers, the elapsed time and, after a failure, `Exit code N`. It never sends the command line, the arguments, the environment or the output. It reads the output on the spot to find the progress.
 - With `start`, `update`, `fail` and the MCP tools, the app gets the texts that you or the agent pass. Do not put secrets in a title, step or message.
 - Cards exist only in memory. The text of a failure is also in its Windows notification, which goes away when you quit BarWren and after 12 hours at the latest.
-- The settings file `%APPDATA%\io.github.evrenus.barwren\settings.json` holds the window position, compact mode and always on top. `%LOCALAPPDATA%\io.github.evrenus.barwren` holds the notification icon and data of WebView2.
+- The settings file `%APPDATA%\io.github.evrenus.barwren\settings.json` holds the window position, compact mode and always on top. `%LOCALAPPDATA%\io.github.evrenus.barwren` holds the notification icon.
 
 ## FAQ
 
@@ -156,6 +154,9 @@ Your job runs as usual, without a card. `barwren run` tries again every 5 second
 
 **Does it slow down my job?**
 Hardly. `barwren run` copies the output through a pipe and never waits for the app while the job runs. At the end it takes at most 0.3 seconds to report the result. If a background process still holds the output open, it waits for that output a little longer.
+
+**How much memory and CPU does it use?**
+On the PC of the author, the app needs about 15 MB of memory and 1 % of one CPU core while a bar moves. Windows needs about 3 % of a core more to put the picture on the screen. Without cards, the app uses no CPU time.
 
 **Why is there no percentage?**
 Many programs do not print their progress. BarWren shows a percentage only when it finds a real one, and the elapsed time otherwise. Use `--pattern` when the output has progress that BarWren does not recognize.
