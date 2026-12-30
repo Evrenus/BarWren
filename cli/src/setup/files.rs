@@ -12,17 +12,14 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION, ERROR_SUCCESS,
+    ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION,
     ERROR_UNABLE_TO_MOVE_REPLACEMENT, ERROR_UNABLE_TO_MOVE_REPLACEMENT_2,
-    ERROR_UNABLE_TO_REMOVE_REPLACED, LocalFree, SYSTEMTIME,
-};
-use windows_sys::Win32::Security::Authorization::{
-    GetNamedSecurityInfoW, SE_FILE_OBJECT, SetNamedSecurityInfoW,
+    ERROR_UNABLE_TO_REMOVE_REPLACED, SYSTEMTIME,
 };
 use windows_sys::Win32::Security::{
-    ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SE_DACL_PROTECTED,
-    UNPROTECTED_DACL_SECURITY_INFORMATION,
+    DACL_SECURITY_INFORMATION, GetFileSecurityW, GetSecurityDescriptorControl,
+    SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERITED, SetFileSecurityW,
+    SetSecurityDescriptorControl,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_ENCRYPTED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_SHARE_DELETE,
@@ -244,6 +241,15 @@ fn swap(new: &Path, target: &Path, aside: &Path) -> Result<Swapped, String> {
     });
     match result {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Swapped::Missing),
+        Ok(Swapped::Yes) => {
+            // `ReplaceFileW` adds the rights that the directory passes on. `aside` still has the
+            // original list.
+            patiently(|| copy_access(aside, target)).map_err(|e| {
+                let place = aside.display();
+                format!("cannot keep the access rights: {e}; the former file is now {place}")
+            })?;
+            Ok(Swapped::Yes)
+        }
         result => result.map_err(cannot("replace the file")),
     }
 }
@@ -426,52 +432,58 @@ fn write_new(path: &Path, like: Option<&Path>, content: &[u8]) -> io::Result<()>
     written
 }
 
-fn copy_access(from: &Path, to: &Path) -> io::Result<()> {
-    let (from, to) = (wide(from), wide(to));
-    let mut dacl: *mut ACL = ptr::null_mut();
-    let mut descriptor: PSECURITY_DESCRIPTOR = ptr::null_mut();
-    // SAFETY: `from` is null-terminated; the out pointers are valid or null where permitted.
-    let status = unsafe {
-        GetNamedSecurityInfoW(
-            from.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            &mut dacl,
-            ptr::null_mut(),
-            &mut descriptor,
-        )
-    };
-    if status != ERROR_SUCCESS {
-        return Err(io::Error::from_raw_os_error(status as i32));
+/// The access list of a file as a self-relative descriptor. `u64` gives it its alignment.
+fn read_access(path: &Path) -> io::Result<Vec<u64>> {
+    let path = wide(path);
+    let mut descriptor = vec![0u64; 128];
+    loop {
+        let size = size_of_val(descriptor.as_slice()) as u32;
+        let mut needed = 0;
+        // SAFETY: the path is null-terminated and `size` is the size of the buffer.
+        let done = unsafe {
+            GetFileSecurityW(
+                path.as_ptr(),
+                DACL_SECURITY_INFORMATION,
+                descriptor.as_mut_ptr().cast(),
+                size,
+                &mut needed,
+            )
+        };
+        if done != 0 {
+            return Ok(descriptor);
+        }
+        let error = io::Error::last_os_error();
+        if needed <= size {
+            return Err(error);
+        }
+        descriptor.resize((needed as usize).div_ceil(size_of::<u64>()), 0);
     }
-    let (mut control, mut revision) = (0u16, 0u32);
-    // SAFETY: the call above returned a valid descriptor; the out pointers are valid.
-    let known = unsafe { GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) };
-    let inheritance = if known != 0 && control & SE_DACL_PROTECTED != 0 {
-        PROTECTED_DACL_SECURITY_INFORMATION
-    } else {
-        UNPROTECTED_DACL_SECURITY_INFORMATION
+}
+
+/// Copies the access list as it is. `SetNamedSecurityInfoW` would add the rights that the
+/// directory passes on, and the file could then be readable for more people than before.
+fn copy_access(from: &Path, to: &Path) -> io::Result<()> {
+    let mut descriptor = read_access(from)?;
+    let descriptor = descriptor.as_mut_ptr().cast();
+    let to = wide(to);
+    let (mut control, mut revision) = (0, 0);
+    // SAFETY: `descriptor` points to a valid descriptor that lives until the end of the function,
+    // the out pointers are valid and `to` is null-terminated.
+    let done = unsafe {
+        GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) != 0
+            // Windows keeps the mark for inherited rights only on request.
+            && (control & SE_DACL_AUTO_INHERITED == 0
+                || SetSecurityDescriptorControl(
+                    descriptor,
+                    SE_DACL_AUTO_INHERIT_REQ,
+                    SE_DACL_AUTO_INHERIT_REQ,
+                ) != 0)
+            && SetFileSecurityW(to.as_ptr(), DACL_SECURITY_INFORMATION, descriptor) != 0
     };
-    // SAFETY: `to` is null-terminated and `dacl` points into the live descriptor.
-    let status = unsafe {
-        SetNamedSecurityInfoW(
-            to.as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | inheritance,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            dacl,
-            ptr::null(),
-        )
-    };
-    // SAFETY: the descriptor came from `GetNamedSecurityInfoW` and is not used after this.
-    unsafe { LocalFree(descriptor) };
-    if status == ERROR_SUCCESS {
+    if done {
         Ok(())
     } else {
-        Err(io::Error::from_raw_os_error(status as i32))
+        Err(io::Error::last_os_error())
     }
 }
 
@@ -546,6 +558,13 @@ mod tests {
     use std::cell::RefCell;
     use std::process::Command;
     use std::thread;
+
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW,
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::PSECURITY_DESCRIPTOR;
 
     use super::*;
 
@@ -969,5 +988,80 @@ mod tests {
         let rights = |out: &[u8]| String::from_utf8_lossy(out).matches(":(F)").count();
         assert_eq!(rights(&of_backup), 1);
         assert!(!String::from_utf8_lossy(&of_backup).contains("(I)"));
+    }
+
+    /// The access list of `path` as text, with the flags that say what is inherited.
+    fn access(path: &Path) -> String {
+        let descriptor = read_access(path).unwrap();
+        let mut text = ptr::null_mut();
+        // SAFETY: the descriptor is valid and `text` is a valid out pointer. The API returns a
+        // null-terminated string that is released once.
+        unsafe {
+            assert_ne!(
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    descriptor.as_ptr().cast_mut().cast(),
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &mut text,
+                    ptr::null_mut(),
+                ),
+                0
+            );
+            let length = (0..).take_while(|&i| *text.add(i) != 0).count();
+            let result = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+            LocalFree(text.cast());
+            result
+        }
+    }
+
+    /// Sets exactly this list. Unlike `icacls`, it takes over nothing from the parent directory.
+    fn set_access(path: &Path, sddl: &str) {
+        let sddl: Vec<u16> = sddl.encode_utf16().chain([0]).collect();
+        let mut descriptor: PSECURITY_DESCRIPTOR = ptr::null_mut();
+        // SAFETY: both strings are null-terminated, the out pointer is valid, and the descriptor
+        // is released once after its last use.
+        unsafe {
+            assert_ne!(
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut descriptor,
+                    ptr::null_mut(),
+                ),
+                0
+            );
+            let path = wide(path);
+            let done = SetFileSecurityW(path.as_ptr(), DACL_SECURITY_INFORMATION, descriptor);
+            LocalFree(descriptor);
+            assert_ne!(done, 0);
+        }
+    }
+
+    /// The directory can grant more than a file that came from somewhere else.
+    #[test]
+    fn does_not_add_the_rights_of_the_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("c.json");
+        set_access(dir.path(), "D:(A;OICI;FA;;;AU)(A;OICI;FR;;;WD)");
+        // Such a directory passes its rights on without a mark, as on a GitHub runner.
+        fs::write(&file, "a").unwrap();
+        let before = access(&file);
+        assert!(!before.contains("ID"), "{before}");
+        update(&file, append).unwrap().unwrap();
+        assert_eq!(access(&file), before);
+        for sddl in [
+            "D:(A;;FA;;;AU)",
+            "D:P(A;;FA;;;AU)",
+            "D:AI(A;;FA;;;AU)(A;ID;FR;;;BU)",
+            "D:AI(A;ID;FA;;;AU)",
+            "D:(A;;FA;;;AU)(A;;FR;;;BU)",
+        ] {
+            set_access(&file, sddl);
+            let before = access(&file);
+            assert!(!before.contains("WD"), "{before}");
+            let backup = update(&file, append).unwrap().unwrap().backup.unwrap();
+            assert_eq!(access(&file), before);
+            assert_eq!(access(&backup), before);
+        }
     }
 }
