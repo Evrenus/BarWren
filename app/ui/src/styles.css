@@ -1,0 +1,452 @@
+@import "tailwindcss" source("../src");
+
+/*
+ * Colours. `light-dark()` follows `color-scheme`, which is set on #root and not on the document:
+ * the page behind the cards must stay transparent.
+ */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    overflow: hidden;
+    background: transparent;
+  }
+
+  #root {
+    color-scheme: light dark;
+    font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui;
+    cursor: default;
+    user-select: none;
+
+    --surface: light-dark(#fcfcfc, #2b2d2e);
+    --line: light-dark(#00000024, #ffffff26);
+    --edge: light-dark(#0000000a, #00000066);
+    --ink: light-dark(#1a1c1d, #f4f5f5);
+    --quiet: light-dark(#5a5f62, #b5babc);
+    --track: light-dark(#dce3e4, #484d4f);
+    --accent: light-dark(#0a7285, #58c1d4);
+    --hover: light-dark(#0000000d, #ffffff14);
+    --pressed: light-dark(#00000017, #ffffff0a);
+  }
+}
+
+@layer components {
+  .panel {
+    @apply h-full;
+    container-type: inline-size;
+  }
+
+  /* The content sits at the edge that stays in place, so a late window resize does not move it. */
+  .viewport {
+    @apply flex h-full flex-col justify-end overflow-hidden;
+  }
+
+  .viewport[data-anchor="top"] {
+    @apply justify-start;
+    --enter-from: -10px;
+  }
+
+  .viewport[data-overflowing] {
+    @apply justify-start overflow-y-auto;
+  }
+
+  .viewport::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .viewport::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: #7d8588;
+  }
+
+  .viewport::-webkit-scrollbar-thumb:hover {
+    background: #667073;
+  }
+
+  /* The margin holds the shadow of the cards. */
+  .list {
+    @apply shrink-0 px-3 pt-3 pb-1 empty:p-0;
+  }
+
+  .viewport[data-overflowing] .list {
+    padding-right: 6px;
+  }
+
+  .item {
+    @apply grid grid-rows-[1fr] pb-2;
+    animation: enter 220ms cubic-bezier(0.1, 0.9, 0.2, 1) backwards;
+  }
+
+  .item-clip {
+    @apply min-h-0 min-w-0;
+  }
+
+  .item[data-exiting] {
+    animation: leave 230ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .item[data-exiting] .item-clip {
+    overflow: hidden;
+  }
+
+  .card {
+    @apply relative rounded-lg border px-3.5 pt-2.5 pb-3;
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow:
+      0 0 0 1px var(--edge),
+      0 2px 6px light-dark(#0000001f, #00000052);
+  }
+
+  .card[data-stale] {
+    --surface: light-dark(#f1f3f3, #232526);
+    --ink: light-dark(#5c6265, #a6acae);
+    --quiet: light-dark(#5c6265, #a6acae);
+    --accent: light-dark(#7c8689, #7f888b);
+    box-shadow: 0 0 0 1px var(--edge);
+  }
+
+  .card[data-state="succeeded"] {
+    --accent: light-dark(#1f7a40, #72cc8d);
+  }
+
+  .card[data-state="failed"] {
+    --surface: light-dark(#fde9e7, #472826);
+    --line: light-dark(#c4322b66, #ff9d9659);
+    --quiet: light-dark(#6d3d3a, #e6c2bf);
+    --accent: light-dark(#a8201a, #ffb1ab);
+  }
+
+  .head {
+    @apply flex items-center gap-3;
+  }
+
+  .head-text {
+    @apply min-w-0 flex-1;
+  }
+
+  .title {
+    @apply truncate text-left text-sm leading-5 font-semibold;
+  }
+
+  .origin {
+    @apply flex h-5 items-center gap-2;
+  }
+
+  .origin-text,
+  .step,
+  .status,
+  .message {
+    @apply text-xs leading-4;
+    color: var(--quiet);
+  }
+
+  .origin-text {
+    @apply min-w-0 truncate;
+  }
+
+  .value {
+    @apply grid shrink-0 justify-items-end leading-none font-semibold whitespace-nowrap tabular-nums;
+    font-family: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui;
+    font-size: 1.875rem;
+    letter-spacing: -0.02em;
+  }
+
+  .value > *,
+  .value::before {
+    grid-area: 1 / 1;
+  }
+
+  .value::before {
+    content: attr(data-reserve);
+    visibility: hidden;
+  }
+
+  .value[data-size="medium"] {
+    font-size: 1.5rem;
+  }
+
+  .value[data-size="small"] {
+    font-size: 1.125rem;
+  }
+
+  .value-unit {
+    font-weight: 400;
+    color: var(--quiet);
+  }
+
+  .value-result {
+    @apply flex items-center gap-1.5;
+    font-size: 1.375rem;
+    letter-spacing: -0.01em;
+    color: var(--accent);
+  }
+
+  .value-result::before {
+    content: none;
+  }
+
+  .check {
+    @apply size-[0.9em] fill-none stroke-current stroke-2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    animation: draw 320ms 80ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  }
+
+  .bar {
+    @apply mt-2.5 h-1 overflow-hidden rounded-full;
+    background: var(--track);
+  }
+
+  .bar-fill {
+    @apply h-full rounded-full;
+    background: var(--accent);
+    transition: transform 900ms cubic-bezier(0.25, 0.6, 0.3, 1);
+  }
+
+  .bar-runner {
+    @apply h-full w-1/3 rounded-full;
+    background: var(--accent);
+    /* BarRunner moves it. This is where it rests with reduced motion or in a stale card. */
+    will-change: transform;
+  }
+
+  .card[data-stale] .bar-runner {
+    transform: translateX(100%);
+  }
+
+  .foot {
+    @apply mt-2 flex min-h-4 items-baseline justify-between gap-3;
+  }
+
+  .step {
+    @apply min-w-0 flex-1 truncate text-left;
+  }
+
+  .status {
+    @apply shrink-0 whitespace-nowrap tabular-nums;
+  }
+
+  .message {
+    @apply mt-2 line-clamp-2 text-left wrap-anywhere;
+    color: var(--ink);
+  }
+
+  /* Out of the flow until it shows, so that the text can use the space. */
+  .hide {
+    @apply absolute shrink-0 rounded px-2 text-xs leading-5 opacity-0;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+
+  /* A target of 24 px without a taller row. */
+  .hide::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+
+  .card:hover .hide,
+  .hide:focus-visible {
+    position: relative;
+    opacity: 1;
+  }
+
+  .hide:hover {
+    background: var(--hover);
+  }
+
+  .hide:active {
+    background: var(--pressed);
+  }
+
+  .hide:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+
+  /* Compact: one line per job, the bar is the lower edge. */
+  .card[data-compact] {
+    @apply overflow-hidden px-3 pt-1.5 pb-2;
+  }
+
+  .item:has([data-compact]) {
+    @apply pb-1.5;
+  }
+
+  .line {
+    @apply flex items-center gap-2.5;
+  }
+
+  /* A second item that has no room wraps to a line that is cut off. */
+  .line-text {
+    @apply flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden;
+  }
+
+  .line-text .title {
+    @apply max-w-full grow;
+  }
+
+  .line-text .status,
+  .line-text .message {
+    @apply leading-5;
+  }
+
+  /* The reason of a stale or failed card always shows, there the title gives way. */
+  .card[data-stale] .line-text,
+  .card[data-state="failed"] .line-text {
+    @apply flex-nowrap;
+  }
+
+  .card[data-stale] .line-text .title {
+    @apply min-w-0 shrink;
+  }
+
+  .card[data-state="failed"] .line-text .title {
+    @apply max-w-3/5 shrink-0 grow-0;
+  }
+
+  .line-text .message {
+    @apply mt-0 block min-w-0 flex-1 truncate;
+  }
+
+  .line .hide {
+    @apply -my-0.5;
+  }
+
+  .line .value {
+    font-size: 1rem;
+    letter-spacing: 0;
+  }
+
+  .card[data-compact] .bar {
+    @apply absolute inset-x-0 bottom-0 mt-0 h-[3px] rounded-none;
+  }
+
+  /* Large Windows text scaling leaves few CSS pixels: the value and the status get own rows. */
+  @container (max-width: 240px) {
+    .card:not([data-compact]) .head {
+      @apply flex-col items-start gap-1;
+    }
+
+    .head-text {
+      @apply w-full;
+    }
+
+    .foot {
+      @apply flex-col gap-0.5;
+    }
+
+    .step {
+      @apply w-full;
+    }
+
+    .head .value {
+      @apply justify-items-start;
+    }
+
+    .foot .status {
+      @apply whitespace-normal;
+    }
+
+    .line-text .title {
+      @apply min-w-0;
+    }
+
+    .card[data-compact] :is(.status, .message) {
+      @apply sr-only;
+    }
+
+    /* The words have no room here, so the outline carries the state next to the colour. */
+    .card[data-compact][data-stale] {
+      border: 1px dashed var(--ink);
+    }
+  }
+
+  /* Hidden window: nothing moves. */
+  .panel[data-hidden] * {
+    animation-play-state: paused !important;
+    transition: none !important;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--enter-from, 10px));
+  }
+}
+
+@keyframes leave {
+  40% {
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 0fr;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .check {
+    animation: none;
+  }
+
+  .item[data-exiting] {
+    animation: fade-out 120ms linear forwards;
+  }
+
+  .bar-fill {
+    transition: none;
+  }
+
+  /* Dashes along the whole line: clearly not a measured value. */
+  .bar-runner,
+  .card[data-stale] .bar-runner {
+    width: 100%;
+    border-radius: 0;
+    background: repeating-linear-gradient(90deg, var(--accent) 0 10px, transparent 10px 18px);
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bar {
+    border: 1px solid CanvasText;
+    height: 8px;
+  }
+
+  .bar-fill,
+  .bar-runner {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .card[data-stale] {
+    border-style: dashed;
+  }
+
+  .card[data-state="failed"] {
+    border-width: 2px;
+  }
+}

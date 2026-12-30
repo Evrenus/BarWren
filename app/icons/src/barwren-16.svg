@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>BarWren, drawn for 16 px</title>
+  <path fill="#1593a8" d="M10.5 1A3.5 3.5 0 0 0 7.5 2.7L1 12H8.5A5.5 5.5 0 0 0 14 6.5V4.5A3.5 3.5 0 0 0 10.5 1Z"/>
+  <path fill="#f2a33a" d="M14 3H15L16 5 14 6Z"/>
+  <rect x="10" y="4" width="2" height="2" fill="#fff"/>
+  <rect y="13" width="16" height="2" fill="#277c8d"/>
+</svg>

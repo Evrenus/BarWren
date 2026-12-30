@@ -1,0 +1,53 @@
+[package]
+name = "barwren-app"
+description = "Small always-on-top cards for long-running jobs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Without a window: no Tauri, so tests link without its Windows manifest.
+[lib]
+name = "barwren_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "barwren-app"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+getrandom = "0.4.4"
+barwren-protocol = { path = "../protocol" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "2.13.1", default-features = false, features = ["wry", "tray-icon", "image-png"] }
+tokio = { version = "1.55.1", features = ["rt", "rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+webview2-com = "0.39.1"
+windows = { version = "0.62.2", features = [
+  "Data_Xml_Dom",
+  "Foundation",
+  "UI_Notifications",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_System_WinRT",
+  "Win32_System_WindowsProgramming",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", default-features = false, features = [] }

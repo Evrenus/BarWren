@@ -1,0 +1,22 @@
+/* Dev only: a stand-in for the desktop and the window. */
+html {
+  background: #cfd9e2;
+}
+html[data-desktop="dark"] {
+  background: #14181c;
+}
+#root {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+}
+html[data-anchor="top"] #root {
+  top: 0;
+  bottom: auto;
+}
+html[data-theme="light"] #root {
+  color-scheme: light;
+}
+html[data-theme="dark"] #root {
+  color-scheme: dark;
+}

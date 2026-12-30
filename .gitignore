@@ -1,0 +1,9 @@
+/target/
+node_modules/
+/app/ui/dist/
+/app/gen/
+/app/staging/
+/dist/
+*.log
+.env*
+.claude/settings.local.json

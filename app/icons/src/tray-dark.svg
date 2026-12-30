@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>BarWren tray mark for a dark taskbar</title>
+  <path fill="#ffffff" fill-rule="evenodd" d="M10.5 1A3.5 3.5 0 0 0 7.5 2.7L1 12H8.5A5.5 5.5 0 0 0 14 6.5L16 5 13.5 2.7A3.5 3.5 0 0 0 10.5 1ZM10 4H12V6H10Z"/>
+  <rect y="13" width="16" height="2" fill="#ffffff"/>
+</svg>
